@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Furz AI</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+</head>
+<body>
+<h2>Furz AI Analyse</h2>
+<button id="rec">🎤 Aufnahme</button>
+<p id="out">Bereit...</p>
+
+<script>
+let model;
+
+async function loadModel(){
+  model = await tf.loadLayersModel("model/model.json");
+}
+
+async function analyze(blob){
+  const arrayBuffer = await blob.arrayBuffer();
+  const ctx = new AudioContext();
+  const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+  const data = audioBuffer.getChannelData(0);
+
+  let rms = 0;
+  for(let i=0;i<data.length;i++){ rms += data[i]*data[i]; }
+  rms = Math.sqrt(rms/data.length);
+
+  const input = tf.tensor([[rms]]);
+  const pred = model.predict(input);
+  const val = pred.dataSync()[0];
+
+  let label = val > 0.5 ? "💥 Explosion" : "💨 Klassisch";
+  document.getElementById("out").innerText = label;
+}
+
+document.getElementById("rec").onclick = async ()=>{
+  const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+  const rec = new MediaRecorder(stream);
+  let chunks=[];
+  rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=()=>analyze(new Blob(chunks));
+  rec.start();
+  setTimeout(()=>rec.stop(),2000);
+};
+
+if("serviceWorker" in navigator){
+ navigator.serviceWorker.register("sw.js");
+}
+
+loadModel();
+</script>
+</body>
+</html>
